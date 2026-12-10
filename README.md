@@ -1,0 +1,1 @@
+﻿# Papeleria Piolin - 1. Base de datos: importar papeleria_piolin.sql en XAMPP (BD: papeleria_piolin). 2. Backend: pip install -r requirements.txt y python api.py. 3. Frontend: npm install y npx expo start.
