@@ -1,282 +1,435 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useMemo, useContext, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity,
-  Modal, Platform, ActivityIndicator
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  Modal,
+  TextInput,
+  SafeAreaView,
+  StatusBar,
+  Platform,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
+import { UserContext } from '../App';
+import { useStore } from '../context/StoreContext';
+import { POS_THEME, formatCurrency } from '../constants/posTheme';
+import DecorativeRings from '../components/pos/DecorativeRings';
+import PosHeader from '../components/pos/PosHeader';
 
-const API_URL = 'http://localhost:5000';
+const webNoOutline =
+  Platform.OS === 'web'
+    ? { outlineStyle: 'none', outlineWidth: 0, boxShadow: 'none' }
+    : {};
 
-const MAPA_CATEGORIAS = {
-  1: 'Cuadernos',
-  2: 'Plumas',
-  3: 'Oficina',
-  4: 'Juguetes',
-  5: 'Otros',
-};
+export default function AlertsScreen({ navigation, route }) {
+  const { usuario: contextUsuario, setUsuario } = useContext(UserContext);
+  const { products, restockProduct, refreshProducts } = useStore();
 
-function formatearCategoria(cat) {
-  const num = Number(cat);
-  if (!Number.isNaN(num) && MAPA_CATEGORIAS[num]) {
-    return MAPA_CATEGORIAS[num];
-  }
-  return cat || 'Otros';
-}
-
-export default function AlertsScreen({ navigation }) {
-  const [activeTab, setActiveTab] = useState('Pendientes');
-  const [pendientes, setPendientes] = useState([]);
-  const [resueltas, setResueltas] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [alertaSeleccionada, setAlertaSeleccionada] = useState(null);
-  const [modalVisible, setModalVisible] = useState(false);
-
-  const webNoOutline = Platform.OS === 'web' ? {
-    outlineStyle: 'none',
-    outlineWidth: 0,
-    boxShadow: 'none',
-  } : {};
-
-  const cargarAlertas = useCallback(async () => {
-    try {
-      setLoading(true);
-      const response = await fetch(`${API_URL}/alertas`);
-      const data = await response.json();
-      setPendientes(Array.isArray(data?.pendientes) ? data.pendientes : []);
-      setResueltas(Array.isArray(data?.resueltas) ? data.resueltas : []);
-    } catch (error) {
-      console.log('Error al cargar alertas:', error);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const usuario = route?.params?.usuario || contextUsuario || global.currentUser || {
+    id_usuario: 1,
+    nombre: 'Saydi',
+    rol: 'administrador',
+  };
 
   useFocusEffect(
     useCallback(() => {
-      cargarAlertas();
-    }, [cargarAlertas])
+      refreshProducts();
+    }, [refreshProducts])
   );
 
-  const datosActuales = activeTab === 'Pendientes' ? pendientes : resueltas;
+  const [selectedProduct, setSelectedProduct] = useState(null);
+  const [restockAmount, setRestockAmount] = useState('10');
+  const [savingRestock, setSavingRestock] = useState(false);
 
-  const abrirDetalle = (item) => {
-    setAlertaSeleccionada(item);
-    setModalVisible(true);
+  const lowStockProducts = useMemo(() => {
+    return products
+      .filter((p) => p.stock <= (p.stock_minimo || 5))
+      .sort((a, b) => a.stock - b.stock);
+  }, [products]);
+
+  const outOfStockCount = lowStockProducts.filter((p) => p.stock <= 0).length;
+
+  const handleOpenRestock = (product) => {
+    setSelectedProduct(product);
+    setRestockAmount('10');
   };
 
-  const handleAccionModal = () => {
-    const item = alertaSeleccionada;
-    setModalVisible(false);
-    if (!item) return;
-
-    if (item.estado === 'Pendiente') {
-      const faltante = Math.max(1, Number(item.min || 5) - Number(item.stock || 0) + 1);
-      navigation?.navigate('Movements', {
-        producto: {
-          id: Number(item.id),
-          nombre: item.nombre,
-          stock: Number(item.stock || 0),
-          stock_minimo: Number(item.min || 5),
-          icon: item.icono || 'warning-outline',
-          color: item.color || '#EF4444',
-        },
-        cantidad: faltante,
-      });
-    } else {
-      navigation?.navigate('Catalog');
+  const handleConfirmRestock = async () => {
+    const qty = parseInt(restockAmount, 10);
+    if (!selectedProduct || Number.isNaN(qty) || qty <= 0) return;
+    try {
+      setSavingRestock(true);
+      await restockProduct(selectedProduct.id, qty, usuario?.id_usuario || 1);
+      setSelectedProduct(null);
+    } finally {
+      setSavingRestock(false);
     }
   };
 
-  const renderAlerta = ({ item }) => {
-    const esPendiente = item.estado === 'Pendiente';
-    return (
-      <TouchableOpacity style={[styles.alertCard, webNoOutline]} onPress={() => abrirDetalle(item)}>
-        <View style={[styles.alertIconContainer, { backgroundColor: esPendiente ? '#FEE2E2' : '#D1FAE5' }]}>
-          <Ionicons
-            name={esPendiente ? 'warning-outline' : 'checkmark-circle-outline'}
-            size={24}
-            color={esPendiente ? '#EF4444' : '#10B981'}
-          />
-        </View>
-        <View style={styles.alertInfo}>
-          <Text style={styles.alertName}>{item.nombre}</Text>
-          <Text style={[styles.alertDetails, { color: esPendiente ? '#EF4444' : '#10B981' }]}>
-            Stock: {item.stock} | Mínimo: {item.min}
-          </Text>
-          <Text style={styles.alertDate}>{item.fecha}</Text>
-        </View>
-        <Ionicons name="chevron-forward" size={20} color="#94A3B8" />
-      </TouchableOpacity>
-    );
+  const handleLogout = () => {
+    global.currentUser = null;
+    if (setUsuario) setUsuario(null);
+    const parentNav = navigation.getParent?.();
+    if (parentNav) {
+      parentNav.reset({ index: 0, routes: [{ name: 'Login' }] });
+    } else {
+      navigation.navigate('Login');
+    }
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.headerTitle}>Papelería</Text>
-          <Text style={styles.headerSubtitle}>Piolín</Text>
-        </View>
-      </View>
+    <LinearGradient colors={POS_THEME.bgGradient} style={styles.root}>
+      <StatusBar barStyle="light-content" backgroundColor={POS_THEME.bgPrimary} />
+      <DecorativeRings />
 
-      <View style={styles.bodyWrapper}>
-        <View style={styles.tabsContainer}>
-          <TouchableOpacity
-            style={[styles.tab, webNoOutline, activeTab === 'Pendientes' && styles.activeTab]}
-            onPress={() => setActiveTab('Pendientes')}
+      <SafeAreaView style={styles.safeArea}>
+        <PosHeader
+          usuario={usuario}
+          sectionLabel="Alertas"
+          onOpenDrawer={() => navigation?.openDrawer?.()}
+          onLogout={handleLogout}
+        />
+
+        <View style={styles.content}>
+          <View style={styles.headerRow}>
+            <View>
+              <Text style={styles.title}>
+                Alertas de <Text style={styles.highlight}>Stock Bajo</Text>
+              </Text>
+              <Text style={styles.subtitle}>
+                Productos con existencia igual o menor al mínimo recomendado
+              </Text>
+            </View>
+
+            <View style={styles.summaryPills}>
+              <View style={styles.pillDanger}>
+                <Text style={styles.pillDangerText}>Agotados: {outOfStockCount}</Text>
+              </View>
+              <View style={styles.pillWarn}>
+                <Text style={styles.pillWarnText}>
+                  Total alertas: {lowStockProducts.length}
+                </Text>
+              </View>
+            </View>
+          </View>
+
+          <ScrollView
+            style={styles.scroll}
+            contentContainerStyle={styles.scrollContent}
+            showsVerticalScrollIndicator={true}
           >
-            <Text style={[styles.tabText, activeTab === 'Pendientes' && styles.activeTabText]}>
-              Pendientes ({pendientes.length})
-            </Text>
-          </TouchableOpacity>
+            {lowStockProducts.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <View style={styles.okCircle}>
+                  <Ionicons name="checkmark-circle" size={40} color="#4ADE80" />
+                </View>
+                <Text style={styles.emptyTitle}>¡Todo el inventario está en orden!</Text>
+                <Text style={styles.emptySub}>
+                  No hay productos agotados ni por debajo del stock mínimo.
+                </Text>
+              </View>
+            ) : (
+              lowStockProducts.map((item) => {
+                const isEmpty = item.stock <= 0;
+                return (
+                  <View
+                    key={String(item.id)}
+                    style={[styles.alertCard, isEmpty && styles.alertCardDanger]}
+                  >
+                    <View
+                      style={[
+                        styles.alertIcon,
+                        {
+                          backgroundColor: isEmpty
+                            ? 'rgba(239, 68, 68, 0.16)'
+                            : 'rgba(245, 158, 11, 0.16)',
+                        },
+                      ]}
+                    >
+                      <Ionicons
+                        name={isEmpty ? 'alert-circle-outline' : 'warning-outline'}
+                        size={24}
+                        color={isEmpty ? '#F87171' : '#FBBF24'}
+                      />
+                    </View>
 
-          <TouchableOpacity
-            style={[styles.tab, webNoOutline, activeTab === 'Resueltas' && styles.activeTab]}
-            onPress={() => setActiveTab('Resueltas')}
-          >
-            <Text style={[styles.tabText, activeTab === 'Resueltas' && styles.activeTabText]}>
-              Resueltas ({resueltas.length})
-            </Text>
-          </TouchableOpacity>
+                    <View style={styles.alertInfo}>
+                      <Text style={styles.alertName}>{item.nombre}</Text>
+                      <Text style={styles.alertMeta}>
+                        {item.categoria} • {formatCurrency(item.precio)}
+                      </Text>
+                      <Text
+                        style={[
+                          styles.alertStock,
+                          { color: isEmpty ? '#F87171' : '#FBBF24' },
+                        ]}
+                      >
+                        {isEmpty
+                          ? 'Sin existencias (0 unidades)'
+                          : `Stock actual: ${item.stock} unidades`}{' '}
+                        • Mínimo: {item.stock_minimo || 5}
+                      </Text>
+                    </View>
+
+                    <TouchableOpacity
+                      onPress={() => handleOpenRestock(item)}
+                      style={styles.restockBtnWrap}
+                      activeOpacity={0.88}
+                    >
+                      <LinearGradient
+                        colors={POS_THEME.orangeGradient}
+                        style={styles.restockBtn}
+                      >
+                        <Ionicons name="add" size={18} color={POS_THEME.darkText} />
+                        <Text style={styles.restockText}>Reabastecer</Text>
+                      </LinearGradient>
+                    </TouchableOpacity>
+                  </View>
+                );
+              })
+            )}
+          </ScrollView>
         </View>
+      </SafeAreaView>
 
-        {loading ? (
-          <ActivityIndicator size="large" color="#FF5500" style={{ marginTop: 40 }} />
-        ) : (
-          <FlatList
-            data={datosActuales}
-            keyExtractor={(item, index) => (item.id ? String(item.id) : String(index))}
-            renderItem={renderAlerta}
-            contentContainerStyle={{ padding: 18 }}
-            showsVerticalScrollIndicator={false}
-            ListEmptyComponent={
-              <Text style={styles.emptyText}>No hay alertas en esta sección</Text>
-            }
-          />
-        )}
-      </View>
-
+      {/* Modal rápido para sumar stock */}
       <Modal
+        visible={Boolean(selectedProduct)}
+        transparent
         animationType="fade"
-        transparent={true}
-        visible={modalVisible}
-        onRequestClose={() => setModalVisible(false)}
+        onRequestClose={() => setSelectedProduct(null)}
       >
         <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-
+          <View style={styles.modalCard}>
             <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Detalle de Alerta</Text>
-              <TouchableOpacity style={webNoOutline} onPress={() => setModalVisible(false)}>
-                <Ionicons name="close" size={22} color="#64748B" />
+              <Text style={styles.modalTitle}>Reabastecer Stock</Text>
+              <TouchableOpacity
+                onPress={() => setSelectedProduct(null)}
+                style={styles.closeBtn}
+              >
+                <Ionicons name="close" size={20} color={POS_THEME.textSecondary} />
               </TouchableOpacity>
             </View>
 
-            {alertaSeleccionada && (
-              <View>
-                <View style={styles.modalProductHeader}>
-                  <View style={[styles.modalIconBox, { backgroundColor: (alertaSeleccionada.color || '#EF4444') + '15' }]}>
-                    <Ionicons
-                      name={alertaSeleccionada.icono || 'warning-outline'}
-                      size={28}
-                      color={alertaSeleccionada.color || '#EF4444'}
-                    />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.modalProductName}>{alertaSeleccionada.nombre}</Text>
-                    <Text style={styles.modalProductCategory}>
-                      Categoría: {formatearCategoria(alertaSeleccionada.categoria)}
-                    </Text>
-                  </View>
-                </View>
+            <Text style={styles.modalProduct}>{selectedProduct?.nombre}</Text>
+            <Text style={styles.modalSub}>
+              Stock actual: {selectedProduct?.stock ?? 0} unidades
+            </Text>
 
-                <View style={styles.modalRow}>
-                  <Text style={styles.modalLabel}>Estado:</Text>
-                  <Text style={[styles.modalValue, { color: alertaSeleccionada.estado === 'Pendiente' ? '#EF4444' : '#10B981' }]}>
-                    {alertaSeleccionada.estado}
+            <View style={styles.whiteInputBox}>
+              <Ionicons
+                name="add-circle-outline"
+                size={19}
+                color={POS_THEME.orangeEnd}
+                style={{ marginRight: 8 }}
+              />
+              <TextInput
+                style={[styles.whiteInput, webNoOutline]}
+                keyboardType="numeric"
+                value={restockAmount}
+                onChangeText={setRestockAmount}
+                placeholder="Unidades a agregar"
+                placeholderTextColor={POS_THEME.inputPlaceholder}
+              />
+            </View>
+
+            <View style={styles.quickQtyRow}>
+              {['5', '10', '20', '50'].map((q) => (
+                <TouchableOpacity
+                  key={q}
+                  onPress={() => setRestockAmount(q)}
+                  style={[
+                    styles.quickChip,
+                    restockAmount === q && styles.quickChipActive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.quickChipText,
+                      restockAmount === q && { color: POS_THEME.yellow },
+                    ]}
+                  >
+                    +{q}
                   </Text>
-                </View>
-
-                <View style={styles.modalRow}>
-                  <Text style={styles.modalLabel}>Stock Actual:</Text>
-                  <Text style={styles.modalValue}>{alertaSeleccionada.stock} piezas</Text>
-                </View>
-
-                <View style={styles.modalRow}>
-                  <Text style={styles.modalLabel}>Stock Mínimo:</Text>
-                  <Text style={styles.modalValue}>{alertaSeleccionada.min} piezas</Text>
-                </View>
-
-                <View style={styles.modalRow}>
-                  <Text style={styles.modalLabel}>Fecha de Alerta:</Text>
-                  <Text style={styles.modalValue}>{alertaSeleccionada.fecha}</Text>
-                </View>
-
-                <View style={styles.modalCommentBox}>
-                  <Text style={styles.modalLabel}>Observación:</Text>
-                  <Text style={styles.modalCommentText}>{alertaSeleccionada.descripcion}</Text>
-                </View>
-              </View>
-            )}
+                </TouchableOpacity>
+              ))}
+            </View>
 
             <TouchableOpacity
-              style={[styles.modalActionBtn, webNoOutline]}
-              onPress={handleAccionModal}
+              onPress={handleConfirmRestock}
+              style={styles.confirmBtnWrap}
+              disabled={savingRestock}
             >
-              <LinearGradient
-                colors={['#FFB800', '#FF5500']}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 1 }}
-                style={styles.gradientButton}
-              >
-                <Text style={styles.modalActionText}>
-                  {alertaSeleccionada?.estado === 'Pendiente' ? 'Ir a Reabastecer Stock' : 'Ver Producto'}
+              <LinearGradient colors={POS_THEME.orangeGradient} style={styles.confirmBtn}>
+                <Text style={styles.confirmBtnText}>
+                  {savingRestock ? 'Guardando...' : 'Sumar al Inventario'}
                 </Text>
               </LinearGradient>
             </TouchableOpacity>
-
           </View>
         </View>
       </Modal>
-
-    </View>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#120524' },
-  header: { backgroundColor: '#120524', justifyContent: 'center', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24 },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: '#FFFFFF', letterSpacing: 0.2 },
-  headerSubtitle: { fontSize: 26, fontWeight: '900', color: '#FFE600', marginTop: -2 },
-  bodyWrapper: { flex: 1, backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden' },
-  tabsContainer: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', paddingHorizontal: 18, borderBottomWidth: 1.5, borderBottomColor: '#F1F5F9', paddingTop: 4, gap: 28 },
-  tab: { paddingHorizontal: 10, paddingBottom: 12, borderBottomWidth: 3, borderBottomColor: 'transparent', alignItems: 'center' },
-  activeTab: { borderBottomColor: '#FF5500' },
-  tabText: { fontSize: 14, fontWeight: '700', color: '#94A3B8', textAlign: 'center' },
-  activeTabText: { color: '#FF5500', fontWeight: '800' },
-  alertCard: { flexDirection: 'row', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 14, marginBottom: 12, alignItems: 'center', borderWidth: 1.5, borderColor: '#F1F5F9', shadowColor: '#000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.06, shadowRadius: 4, elevation: 3 },
-  alertIconContainer: { width: 46, height: 46, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 14 },
-  alertInfo: { flex: 1 },
-  alertName: { fontSize: 14, fontWeight: '800', color: '#1A0B2E', marginBottom: 2 },
-  alertDetails: { fontSize: 12, fontWeight: '700', marginTop: 2 },
-  alertDate: { fontSize: 11, fontWeight: '600', color: '#94A3B8', marginTop: 4 },
-  emptyText: { textAlign: 'center', color: '#94A3B8', marginTop: 40, fontWeight: '600' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(18, 5, 36, 0.7)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalContent: { backgroundColor: '#FFFFFF', borderRadius: 20, width: '100%', maxWidth: 360, padding: 20, shadowColor: '#000', shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.2, shadowRadius: 6, elevation: 5 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, borderBottomWidth: 1, borderBottomColor: '#F1F5F9', paddingBottom: 10 },
-  modalTitle: { fontSize: 16, fontWeight: '800', color: '#1A0B2E' },
-  modalProductHeader: { flexDirection: 'row', alignItems: 'center', marginBottom: 16, backgroundColor: '#F8FAFC', padding: 10, borderRadius: 12 },
-  modalIconBox: { width: 48, height: 48, borderRadius: 10, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
-  modalProductName: { fontSize: 15, fontWeight: '800', color: '#1A0B2E' },
-  modalProductCategory: { fontSize: 12, fontWeight: '600', color: '#64748B' },
-  modalRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F8FAFC' },
-  modalLabel: { fontSize: 13, fontWeight: '700', color: '#64748B' },
-  modalValue: { fontSize: 13, fontWeight: '800', color: '#1A0B2E' },
-  modalCommentBox: { marginTop: 10, backgroundColor: '#F8FAFC', padding: 10, borderRadius: 10, marginBottom: 20 },
-  modalCommentText: { fontSize: 12, fontWeight: '600', color: '#334155', marginTop: 4 },
-  modalActionBtn: { borderRadius: 12, overflow: 'hidden' },
-  gradientButton: { paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
-  modalActionText: { color: '#1A0B2E', fontSize: 14, fontWeight: '900' },
+  root: {
+    flex: 1,
+    ...(Platform.OS === 'web' ? { height: '100vh', overflow: 'hidden' } : {}),
+  },
+  safeArea: { flex: 1, minHeight: 0, zIndex: 1 },
+  content: {
+    flex: 1,
+    minHeight: 0,
+    width: '100%',
+    maxWidth: 1020,
+    alignSelf: 'center',
+    padding: 20,
+    gap: 16,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
+  title: { color: POS_THEME.textPrimary, fontSize: 24, fontWeight: '900' },
+  highlight: { color: POS_THEME.yellow },
+  subtitle: { color: POS_THEME.textSecondary, fontSize: 13, marginTop: 2 },
+  summaryPills: { flexDirection: 'row', gap: 8 },
+  pillDanger: {
+    backgroundColor: 'rgba(239, 68, 68, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(239, 68, 68, 0.4)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  pillDangerText: { color: '#FCA5A5', fontSize: 12.5, fontWeight: '800' },
+  pillWarn: {
+    backgroundColor: 'rgba(245, 158, 11, 0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.4)',
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 10,
+  },
+  pillWarnText: { color: POS_THEME.yellow, fontSize: 12.5, fontWeight: '800' },
+  scroll: { flex: 1, minHeight: 0 },
+  scrollContent: { gap: 10, paddingBottom: 24 },
+  alertCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: POS_THEME.surface,
+    borderWidth: 1,
+    borderColor: 'rgba(245, 158, 11, 0.35)',
+    borderRadius: 14,
+    padding: 14,
+  },
+  alertCardDanger: { borderColor: 'rgba(239, 68, 68, 0.45)' },
+  alertIcon: {
+    width: 46,
+    height: 46,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  alertInfo: { flex: 1, gap: 2 },
+  alertName: { color: POS_THEME.textPrimary, fontSize: 15, fontWeight: '800' },
+  alertMeta: { color: POS_THEME.textSecondary, fontSize: 12 },
+  alertStock: { fontSize: 12.5, fontWeight: '700', marginTop: 2 },
+  restockBtnWrap: {
+    borderRadius: 10,
+    overflow: 'hidden',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  restockBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  restockText: { color: POS_THEME.darkText, fontSize: 13, fontWeight: '900' },
+  emptyCard: {
+    backgroundColor: POS_THEME.surface,
+    borderWidth: 1,
+    borderColor: POS_THEME.border,
+    borderRadius: 16,
+    padding: 40,
+    alignItems: 'center',
+    gap: 8,
+  },
+  okCircle: {
+    width: 68,
+    height: 68,
+    borderRadius: 34,
+    backgroundColor: 'rgba(34, 197, 94, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  emptyTitle: { color: POS_THEME.textPrimary, fontSize: 17, fontWeight: '800' },
+  emptySub: { color: POS_THEME.textSecondary, fontSize: 13, textAlign: 'center' },
+  modalOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(6, 4, 14, 0.8)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 380,
+    backgroundColor: POS_THEME.bgSecondary,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: POS_THEME.borderAccent,
+    padding: 20,
+    gap: 12,
+  },
+  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  modalTitle: { color: POS_THEME.textPrimary, fontSize: 17, fontWeight: '800' },
+  closeBtn: { padding: 6, borderRadius: 8, backgroundColor: POS_THEME.surface },
+  modalProduct: { color: POS_THEME.yellow, fontSize: 15, fontWeight: '800' },
+  modalSub: { color: POS_THEME.textSecondary, fontSize: 13 },
+  whiteInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: POS_THEME.inputBg,
+    borderRadius: 12,
+    height: 46,
+    paddingHorizontal: 12,
+  },
+  whiteInput: {
+    flex: 1,
+    fontSize: 15,
+    fontWeight: '700',
+    color: POS_THEME.inputText,
+    backgroundColor: 'transparent',
+    borderWidth: 0,
+  },
+  quickQtyRow: { flexDirection: 'row', gap: 8 },
+  quickChip: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 9,
+    backgroundColor: POS_THEME.surface,
+    borderWidth: 1,
+    borderColor: POS_THEME.border,
+    alignItems: 'center',
+  },
+  quickChipActive: { borderColor: POS_THEME.orangeStart, backgroundColor: POS_THEME.surfaceElevated },
+  quickChipText: { color: POS_THEME.textSecondary, fontSize: 13, fontWeight: '700' },
+  confirmBtnWrap: { borderRadius: 12, overflow: 'hidden', marginTop: 4 },
+  confirmBtn: { paddingVertical: 13, alignItems: 'center' },
+  confirmBtnText: { color: POS_THEME.darkText, fontSize: 14.5, fontWeight: '900' },
 });

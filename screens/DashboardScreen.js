@@ -1,242 +1,351 @@
-import React, { useState, useCallback } from 'react';
+import React, { useContext, useMemo, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  SafeAreaView, StatusBar, Modal, ActivityIndicator
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  TouchableOpacity,
+  SafeAreaView,
+  StatusBar,
+  Platform,
+  useWindowDimensions,
 } from 'react-native';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
+import { UserContext } from '../App';
+import { useStore } from '../context/StoreContext';
+import { POS_THEME, formatCurrency } from '../constants/posTheme';
+import DecorativeRings from '../components/pos/DecorativeRings';
+import PosHeader from '../components/pos/PosHeader';
 
-const API_URL = 'http://localhost:5000';
+export default function DashboardScreen({ navigation, route }) {
+  const { usuario: contextUsuario, setUsuario } = useContext(UserContext);
+  const { products, salesHistory, refreshProducts } = useStore();
+  const { width } = useWindowDimensions();
+  const isWide = width >= 860;
 
-export default function DashboardScreen({ navigation }) {
-  const [stockTotal, setStockTotal] = useState(0);
-  const [alertasPendientesCount, setAlertasPendientesCount] = useState(0);
-  const [usuarios, setUsuarios] = useState([]);
-  const [cargandoMetricas, setCargandoMetricas] = useState(true);
-  const [modalUsersVisible, setModalUsersVisible] = useState(false);
-
-  const cargarResumen = useCallback(async () => {
-    try {
-      setCargandoMetricas(true);
-
-      const [resProd, resAlertas, resUsers] = await Promise.all([
-        fetch(`${API_URL}/productos`),
-        fetch(`${API_URL}/alertas`),
-        fetch(`${API_URL}/usuarios`),
-      ]);
-
-      const dataProd = await resProd.json();
-      const dataAlertas = await resAlertas.json();
-      const dataUsers = await resUsers.json();
-
-      if (Array.isArray(dataProd)) {
-        const sumaStock = dataProd.reduce(
-          (acc, item) => acc + Number(item.stock || 0),
-          0
-        );
-        setStockTotal(sumaStock);
-      }
-
-      if (dataAlertas && Array.isArray(dataAlertas.pendientes)) {
-        setAlertasPendientesCount(dataAlertas.pendientes.length);
-      }
-
-      if (Array.isArray(dataUsers)) {
-        setUsuarios(dataUsers);
-      }
-    } catch (error) {
-      console.log('Error al cargar datos del dashboard:', error);
-    } finally {
-      setCargandoMetricas(false);
-    }
-  }, []);
+  const usuario = route?.params?.usuario || contextUsuario || global.currentUser || {
+    nombre: 'Saydi',
+    rol: 'administrador',
+  };
 
   useFocusEffect(
     useCallback(() => {
-      cargarResumen();
-    }, [cargarResumen])
+      refreshProducts();
+    }, [refreshProducts])
   );
 
+  const todayISO = new Date().toISOString().slice(0, 10);
+
+  const { ventasHoy, totalVendidoHoy, lowStockCount, totalUnits } = useMemo(() => {
+    const todaySales = salesHistory.filter((s) => s.fechaISO === todayISO);
+    const total = todaySales.reduce((sum, s) => sum + Number(s.total || 0), 0);
+    const low = products.filter((p) => p.stock <= (p.stock_minimo || 5)).length;
+    const units = products.reduce((sum, p) => sum + Number(p.stock || 0), 0);
+    return {
+      ventasHoy: todaySales,
+      totalVendidoHoy: total,
+      lowStockCount: low,
+      totalUnits: units,
+    };
+  }, [salesHistory, products, todayISO]);
+
+  const handleLogout = () => {
+    global.currentUser = null;
+    if (setUsuario) setUsuario(null);
+    const parentNav = navigation.getParent?.();
+    if (parentNav) {
+      parentNav.reset({ index: 0, routes: [{ name: 'Login' }] });
+    } else {
+      navigation.navigate('Login');
+    }
+  };
+
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="light-content" backgroundColor="#120524" />
+    <LinearGradient colors={POS_THEME.bgGradient} style={styles.root}>
+      <StatusBar barStyle="light-content" backgroundColor={POS_THEME.bgPrimary} />
+      <DecorativeRings />
 
-      <View style={styles.header}>
-        <Text style={styles.headerTitle}>Papelería</Text>
-        <Text style={styles.headerSubtitle}>Piolín</Text>
-      </View>
+      <SafeAreaView style={styles.safeArea}>
+        <PosHeader
+          usuario={usuario}
+          sectionLabel="Inicio"
+          onOpenDrawer={() => navigation?.openDrawer?.()}
+          onLogout={handleLogout}
+        />
 
-      <View style={styles.bodyWrapper}>
-        <ScrollView style={styles.contentContainer} showsVerticalScrollIndicator={false}>
-
-          <TouchableOpacity
-            activeOpacity={0.9}
-            onPress={() => navigation?.navigate('History')}
-          >
-            <LinearGradient
-              colors={['#FFB800', '#FF5500']}
-              start={{ x: 0.5, y: 0 }}
-              end={{ x: 0.5, y: 1 }}
-              style={styles.stockCard}
-            >
-              <View style={styles.stockIconBackground}>
-                <MaterialCommunityIcons name="cube" size={36} color="#FDE68A" />
-              </View>
-              <View style={styles.stockTextContainer}>
-                <Text style={styles.stockLabel}>Stock Total</Text>
-                {cargandoMetricas ? (
-                  <ActivityIndicator size="small" color="#FFFFFF" style={{ alignSelf: 'flex-start', marginVertical: 4 }} />
-                ) : (
-                  <Text style={styles.stockNumber}>{stockTotal.toLocaleString()}</Text>
-                )}
-                <Text style={styles.stockSubtext}>unidades</Text>
-              </View>
-              <Ionicons name="time-outline" size={24} color="#FFFFFF" />
-            </LinearGradient>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={styles.alertsCard}
-            activeOpacity={0.9}
-            onPress={() => navigation?.navigate('Notificaciones')}
-          >
-            <View style={styles.alertIconContainer}>
-              <Ionicons name="warning" size={46} color="#FF3B1D" />
+        <ScrollView
+          style={styles.scroll}
+          contentContainerStyle={styles.scrollContent}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={styles.inner}>
+            <View style={styles.welcomeRow}>
+              <Text style={styles.welcomeTitle}>
+                Bienvenida, <Text style={styles.highlight}>{usuario.nombre}</Text>
+              </Text>
+              <Text style={styles.welcomeSub}>
+                Resumen rápido de tu papelería hoy
+              </Text>
             </View>
-            <View style={styles.alertTextContainer}>
-              <Text style={styles.alertLabel}>Alertas Pendientes</Text>
-              {cargandoMetricas ? (
-                <ActivityIndicator size="small" color="#1A0B2E" style={{ alignSelf: 'flex-start', marginVertical: 4 }} />
-              ) : (
-                <Text style={styles.alertNumber}>{alertasPendientesCount}</Text>
-              )}
-              <Text style={styles.alertSubtext}>productos</Text>
-            </View>
-          </TouchableOpacity>
 
-          <Text style={styles.sectionTitle}>Accesos Rápidos</Text>
+            {/* KPIs principales */}
+            <View style={[styles.kpiGrid, !isWide && styles.kpiCol]}>
+              <LinearGradient
+                colors={POS_THEME.orangeGradient}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={[styles.kpiCard, styles.kpiPrimary]}
+              >
+                <View style={styles.kpiTop}>
+                  <Text style={styles.kpiPrimaryLabel}>Ventas de Hoy</Text>
+                  <Ionicons name="cash-outline" size={22} color={POS_THEME.darkText} />
+                </View>
+                <Text style={styles.kpiPrimaryValue}>
+                  {formatCurrency(totalVendidoHoy)}
+                </Text>
+                <Text style={styles.kpiPrimarySub}>
+                  {ventasHoy.length}{' '}
+                  {ventasHoy.length === 1 ? 'venta cobrada' : 'ventas cobradas'}
+                </Text>
+              </LinearGradient>
 
-          <View style={styles.quickAccessGrid}>
-            <TouchableOpacity
-              style={[styles.quickButton, styles.quickButtonHighlighted]}
-              onPress={() => navigation?.navigate('Notificaciones')}
-            >
-              <Ionicons name="notifications-outline" size={26} color="#FF9500" />
-              <Text style={styles.quickButtonTextBold}>Notificaciones</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={() => navigation.navigate('Alertas')}
+                style={[
+                  styles.kpiCard,
+                  styles.kpiDark,
+                  lowStockCount > 0 && styles.kpiAlertBorder,
+                ]}
+              >
+                <View style={styles.kpiTop}>
+                  <Text style={styles.kpiLabel}>Productos con Poco Stock</Text>
+                  <Ionicons
+                    name="warning-outline"
+                    size={22}
+                    color={lowStockCount > 0 ? '#FBBF24' : '#4ADE80'}
+                  />
+                </View>
+                <Text
+                  style={[
+                    styles.kpiValue,
+                    { color: lowStockCount > 0 ? '#FBBF24' : '#4ADE80' },
+                  ]}
+                >
+                  {lowStockCount}
+                </Text>
+                <Text style={styles.kpiSub}>
+                  {lowStockCount > 0 ? 'Toca para revisar alertas' : 'Inventario saludable'}
+                </Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.quickButton}
-              onPress={() => navigation?.navigate('Movements')}
-            >
-              <Ionicons name="swap-vertical-outline" size={26} color="#FF9500" />
-              <Text style={styles.quickButtonText}>Registrar Movimiento</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.quickButton}
-              onPress={() => navigation?.navigate('History')}
-            >
-              <Ionicons name="receipt-outline" size={26} color="#FF9500" />
-              <Text style={styles.quickButtonText}>Historial de Movimientos</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.quickButton}
-              onPress={() => setModalUsersVisible(true)}
-            >
-              <Ionicons name="people-outline" size={26} color="#FF9500" />
-              <Text style={styles.quickButtonText}>Usuarios</Text>
-            </TouchableOpacity>
-          </View>
-
-        </ScrollView>
-      </View>
-
-      <Modal
-        animationType="fade"
-        transparent={true}
-        visible={modalUsersVisible}
-        onRequestClose={() => setModalUsersVisible(false)}
-      >
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalContent}>
-
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>Usuarios Registrados</Text>
-              <TouchableOpacity onPress={() => setModalUsersVisible(false)}>
-                <Ionicons name="close" size={22} color="#64748B" />
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={() => navigation.navigate('Productos')}
+                style={[styles.kpiCard, styles.kpiDark]}
+              >
+                <View style={styles.kpiTop}>
+                  <Text style={styles.kpiLabel}>Catálogo en MySQL</Text>
+                  <Ionicons name="cube-outline" size={22} color={POS_THEME.orangeStart} />
+                </View>
+                <Text style={styles.kpiValue}>{products.length}</Text>
+                <Text style={styles.kpiSub}>{totalUnits.toLocaleString()} unidades totales</Text>
               </TouchableOpacity>
             </View>
 
-            {usuarios.length === 0 ? (
-              <Text style={styles.emptyUsersText}>No hay usuarios registrados.</Text>
-            ) : (
-              usuarios.map((user, idx) => (
-                <View key={user.id_usuario ?? idx} style={styles.userCardModal}>
-                  <Ionicons name="person-circle-outline" size={38} color="#7C3AED" style={{ marginRight: 12 }} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.userModalName}>{user.nombre}</Text>
-                    <Text style={styles.userModalRole}>{user.rol || 'usuario'}</Text>
-                  </View>
-                </View>
-              ))
-            )}
-
-            <TouchableOpacity style={styles.modalCloseBtn} onPress={() => setModalUsersVisible(false)}>
-              <LinearGradient
-                colors={['#FFB800', '#FF5500']}
-                start={{ x: 0.5, y: 0 }}
-                end={{ x: 0.5, y: 1 }}
-                style={styles.gradientButtonModal}
+            {/* Accesos rápidos */}
+            <Text style={styles.sectionTitle}>Accesos Rápidos</Text>
+            <View style={[styles.actionsRow, !isWide && styles.kpiCol]}>
+              <TouchableOpacity
+                activeOpacity={0.9}
+                onPress={() => navigation.navigate('POS')}
+                style={styles.actionPrimaryWrap}
               >
-                <Text style={styles.modalCloseText}>Cerrar</Text>
-              </LinearGradient>
-            </TouchableOpacity>
+                <LinearGradient
+                  colors={POS_THEME.orangeGradient}
+                  start={{ x: 0, y: 0 }}
+                  end={{ x: 1, y: 0 }}
+                  style={styles.actionPrimaryBtn}
+                >
+                  <Ionicons name="cart" size={22} color={POS_THEME.darkText} />
+                  <View>
+                    <Text style={styles.actionPrimaryTitle}>Abrir Punto de Venta</Text>
+                    <Text style={styles.actionPrimarySub}>Buscar productos y cobrar</Text>
+                  </View>
+                </LinearGradient>
+              </TouchableOpacity>
 
+              <TouchableOpacity
+                activeOpacity={0.88}
+                onPress={() => navigation.navigate('Productos')}
+                style={styles.actionSecondaryBtn}
+              >
+                <View style={styles.actionIconBox}>
+                  <Ionicons name="pricetags-outline" size={22} color={POS_THEME.orangeStart} />
+                </View>
+                <View>
+                  <Text style={styles.actionSecondaryTitle}>Administrar Productos</Text>
+                  <Text style={styles.actionSecondarySub}>
+                    Crear, editar precios, fotos o actualizar stock
+                  </Text>
+                </View>
+              </TouchableOpacity>
+            </View>
+
+            {/* Últimas ventas */}
+            <Text style={styles.sectionTitle}>Últimas Ventas de Hoy</Text>
+            {ventasHoy.length === 0 ? (
+              <View style={styles.emptyCard}>
+                <Ionicons name="receipt-outline" size={32} color={POS_THEME.textMuted} />
+                <Text style={styles.emptyTitle}>Sin ventas registradas hoy</Text>
+                <Text style={styles.emptySub}>
+                  Cuando cobres una venta en el Punto de Venta aparecerá aquí.
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.salesList}>
+                {ventasHoy.slice(0, 8).map((sale) => (
+                  <View key={sale.folio} style={styles.saleRow}>
+                    <View style={styles.saleLeft}>
+                      <View style={styles.saleIcon}>
+                        <Ionicons
+                          name={sale.metodoPago === 'Tarjeta' ? 'card-outline' : 'cash-outline'}
+                          size={18}
+                          color={POS_THEME.orangeStart}
+                        />
+                      </View>
+                      <View>
+                        <Text style={styles.saleFolio}>
+                          {sale.folio} • {sale.metodoPago}
+                        </Text>
+                        <Text style={styles.saleMeta}>
+                          {sale.hora} • {sale.items.reduce((a, i) => a + i.cantidad, 0)} artículos
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={styles.saleTotal}>{formatCurrency(sale.total)}</Text>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
-        </View>
-      </Modal>
-
-    </SafeAreaView>
+        </ScrollView>
+      </SafeAreaView>
+    </LinearGradient>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: '#120524' },
-  header: { backgroundColor: '#120524', paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28 },
-  headerTitle: { fontSize: 18, fontWeight: '700', color: '#FFFFFF' },
-  headerSubtitle: { fontSize: 26, fontWeight: '900', color: '#FFE600', marginTop: -2 },
-  bodyWrapper: { flex: 1, backgroundColor: '#FFFFFF', borderTopLeftRadius: 24, borderTopRightRadius: 24, overflow: 'hidden' },
-  contentContainer: { flex: 1, paddingHorizontal: 16, paddingTop: 14 },
-  stockCard: { flexDirection: 'row', borderRadius: 14, padding: 12, alignItems: 'center', marginBottom: 10, elevation: 3 },
-  stockIconBackground: { backgroundColor: '#6D4AFF', width: 58, height: 58, borderRadius: 12, justifyContent: 'center', alignItems: 'center', marginRight: 14 },
-  stockTextContainer: { flex: 1 },
-  stockLabel: { fontSize: 13, fontWeight: '700', color: '#FFFFFF' },
-  stockNumber: { fontSize: 24, fontWeight: '900', color: '#FFFFFF', lineHeight: 28 },
-  stockSubtext: { fontSize: 13, fontWeight: '500', color: '#FFFFFF' },
-  alertsCard: { flexDirection: 'row', backgroundColor: '#FCE373', borderRadius: 14, padding: 12, alignItems: 'center', marginBottom: 14 },
-  alertIconContainer: { width: 58, alignItems: 'center', justifyContent: 'center', marginRight: 14 },
-  alertTextContainer: { flex: 1 },
-  alertLabel: { fontSize: 13, fontWeight: '800', color: '#1A0B2E' },
-  alertNumber: { fontSize: 24, fontWeight: '900', color: '#1A0B2E', lineHeight: 28 },
-  alertSubtext: { fontSize: 13, fontWeight: '600', color: '#1A0B2E' },
-  sectionTitle: { fontSize: 17, fontWeight: '900', color: '#1A0B2E', marginBottom: 10 },
-  quickAccessGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', paddingBottom: 10 },
-  quickButton: { width: '48%', backgroundColor: '#FFFFFF', borderWidth: 1.5, borderColor: '#FACC15', borderRadius: 14, paddingVertical: 10, paddingHorizontal: 8, alignItems: 'center', marginBottom: 10, minHeight: 88, justifyContent: 'center' },
-  quickButtonHighlighted: { borderWidth: 2, borderColor: '#FF9500' },
-  quickButtonTextBold: { fontSize: 12, fontWeight: '800', color: '#1A0B2E', textAlign: 'center', marginTop: 6 },
-  quickButtonText: { fontSize: 12, fontWeight: '700', color: '#1A0B2E', textAlign: 'center', marginTop: 4 },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(18, 5, 36, 0.7)', justifyContent: 'center', alignItems: 'center', padding: 20 },
-  modalContent: { backgroundColor: '#FFFFFF', borderRadius: 20, width: '100%', maxWidth: 360, padding: 20, elevation: 5 },
-  modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16, borderBottomWidth: 1, borderBottomColor: '#F1F5F9', paddingBottom: 10 },
-  modalTitle: { fontSize: 16, fontWeight: '800', color: '#1A0B2E' },
-  emptyUsersText: { textAlign: 'center', color: '#94A3B8', fontSize: 13, fontWeight: '600', marginVertical: 14 },
-  userCardModal: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#F8FAFC', padding: 12, borderRadius: 12, marginBottom: 10, borderWidth: 1, borderColor: '#E2E8F0' },
-  userModalName: { fontSize: 14, fontWeight: '800', color: '#1A0B2E' },
-  userModalRole: { fontSize: 12, fontWeight: '600', color: '#7C3AED', marginTop: 2 },
-  modalCloseBtn: { borderRadius: 12, overflow: 'hidden', marginTop: 10 },
-  gradientButtonModal: { paddingVertical: 12, alignItems: 'center', justifyContent: 'center' },
-  modalCloseText: { color: '#1A0B2E', fontSize: 14, fontWeight: '900' },
+  root: { flex: 1 },
+  safeArea: { flex: 1, zIndex: 1 },
+  scroll: { flex: 1 },
+  scrollContent: { padding: 20, paddingBottom: 36, alignItems: 'center' },
+  inner: { width: '100%', maxWidth: 1100, gap: 18 },
+  welcomeRow: { gap: 4 },
+  welcomeTitle: { color: POS_THEME.textPrimary, fontSize: 26, fontWeight: '900' },
+  highlight: { color: POS_THEME.yellow },
+  welcomeSub: { color: POS_THEME.textSecondary, fontSize: 14 },
+  kpiGrid: { flexDirection: 'row', gap: 14 },
+  kpiCol: { flexDirection: 'column' },
+  kpiCard: {
+    flex: 1,
+    borderRadius: 16,
+    padding: 18,
+    justifyContent: 'space-between',
+    minHeight: 128,
+  },
+  kpiPrimary: {
+    ...(Platform.OS === 'web'
+      ? { boxShadow: '0 10px 24px rgba(255, 90, 0, 0.28)' }
+      : { elevation: 4 }),
+  },
+  kpiDark: {
+    backgroundColor: POS_THEME.surface,
+    borderWidth: 1,
+    borderColor: POS_THEME.border,
+  },
+  kpiAlertBorder: { borderColor: 'rgba(251, 191, 36, 0.45)' },
+  kpiTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  kpiPrimaryLabel: { color: POS_THEME.darkText, fontSize: 13.5, fontWeight: '800' },
+  kpiPrimaryValue: { color: POS_THEME.darkText, fontSize: 30, fontWeight: '900', marginVertical: 4 },
+  kpiPrimarySub: { color: 'rgba(13, 10, 26, 0.8)', fontSize: 12.5, fontWeight: '700' },
+  kpiLabel: { color: POS_THEME.textSecondary, fontSize: 13.5, fontWeight: '700' },
+  kpiValue: { color: POS_THEME.yellow, fontSize: 30, fontWeight: '900', marginVertical: 4 },
+  kpiSub: { color: POS_THEME.textSecondary, fontSize: 12.5 },
+  sectionTitle: { color: POS_THEME.textPrimary, fontSize: 16, fontWeight: '800', marginTop: 4 },
+  actionsRow: { flexDirection: 'row', gap: 14 },
+  actionPrimaryWrap: {
+    flex: 1,
+    borderRadius: 14,
+    overflow: 'hidden',
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  actionPrimaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 18,
+    borderRadius: 14,
+  },
+  actionPrimaryTitle: { color: POS_THEME.darkText, fontSize: 16, fontWeight: '900' },
+  actionPrimarySub: { color: 'rgba(13, 10, 26, 0.8)', fontSize: 12.5, fontWeight: '700' },
+  actionSecondaryBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    padding: 18,
+    borderRadius: 14,
+    backgroundColor: POS_THEME.surface,
+    borderWidth: 1,
+    borderColor: POS_THEME.borderAccent,
+    ...(Platform.OS === 'web' ? { cursor: 'pointer' } : {}),
+  },
+  actionIconBox: {
+    width: 42,
+    height: 42,
+    borderRadius: 11,
+    backgroundColor: 'rgba(255, 149, 0, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  actionSecondaryTitle: { color: POS_THEME.textPrimary, fontSize: 16, fontWeight: '800' },
+  actionSecondarySub: { color: POS_THEME.textSecondary, fontSize: 12.5 },
+  emptyCard: {
+    backgroundColor: POS_THEME.surface,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: POS_THEME.border,
+    borderRadius: 14,
+    padding: 28,
+    alignItems: 'center',
+    gap: 6,
+  },
+  emptyTitle: { color: POS_THEME.textPrimary, fontSize: 15, fontWeight: '700' },
+  emptySub: { color: POS_THEME.textSecondary, fontSize: 13, textAlign: 'center' },
+  salesList: { gap: 10 },
+  saleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: POS_THEME.surface,
+    borderWidth: 1,
+    borderColor: POS_THEME.border,
+    borderRadius: 12,
+    padding: 14,
+  },
+  saleLeft: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  saleIcon: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255, 149, 0, 0.14)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saleFolio: { color: POS_THEME.textPrimary, fontSize: 14, fontWeight: '700' },
+  saleMeta: { color: POS_THEME.textSecondary, fontSize: 12, marginTop: 1 },
+  saleTotal: { color: POS_THEME.yellow, fontSize: 16, fontWeight: '900' },
 });

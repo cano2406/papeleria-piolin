@@ -1,100 +1,139 @@
 import '@expo/metro-runtime';
-import React from 'react';
-import { View } from 'react-native'; 
+import React, { useState, useEffect, createContext, useContext } from 'react';
+import { View, Text, StyleSheet } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createDrawerNavigator, DrawerContentScrollView, DrawerItemList } from '@react-navigation/drawer';
 import { Ionicons } from '@expo/vector-icons';
 
+import { StoreProvider } from './context/StoreContext';
+import { POS_THEME } from './constants/posTheme';
 import LoginScreen from './screens/LoginScreen';
 import RegisterScreen from './screens/RegisterScreen';
 import RecoveryScreen from './screens/RecoveryScreen';
+import POSScreen from './screens/POSScreen';
 import DashboardScreen from './screens/DashboardScreen';
 import CatalogScreen from './screens/CatalogScreen';
 import ProductDetailScreen from './screens/ProductDetailScreen';
 import ProductFormScreen from './screens/ProductFormScreen';
 import AlertsScreen from './screens/AlertsScreen';
 import ProfileScreen from './screens/ProfileScreen';
-import MovementsScreen from './screens/MovementsScreen';
-import UsersScreen from './screens/UsersScreen';
-import HistoryScreen from './screens/HistoryScreen';
-import NotificationsScreen from './screens/NotificationsScreen';
 
 const Stack = createNativeStackNavigator();
-const Tab = createBottomTabNavigator();
+const Drawer = createDrawerNavigator();
 
-function MainTabs() {
+// CONTEXTO GLOBAL DEL USUARIO
+export const UserContext = createContext({
+  usuario: null,
+  setUsuario: () => {},
+});
+
+function CustomDrawerContent(props) {
   return (
-    <Tab.Navigator
-      detachInactiveScreens={false}
-      screenOptions={({ route }) => ({
+    <DrawerContentScrollView
+      {...props}
+      contentContainerStyle={{ flex: 1, backgroundColor: POS_THEME.bgPrimary }}
+    >
+      <View style={styles.drawerHeader}>
+        <Text style={styles.drawerTitle}>Papelería</Text>
+        <Text style={styles.drawerSubtitle}>Piolín</Text>
+        <Text style={styles.drawerTagline}>Punto de Venta e Inventario</Text>
+      </View>
+      <View style={{ flex: 1, paddingTop: 10 }}>
+        <DrawerItemList {...props} />
+      </View>
+    </DrawerContentScrollView>
+  );
+}
+
+function MainDrawer({ route }) {
+  const { setUsuario } = useContext(UserContext);
+  const usuarioParam = route?.params?.usuario;
+
+  useEffect(() => {
+    if (usuarioParam) {
+      setUsuario(usuarioParam);
+    }
+  }, [usuarioParam, setUsuario]);
+
+  return (
+    <Drawer.Navigator
+      initialRouteName="POS"
+      drawerContent={(props) => <CustomDrawerContent {...props} />}
+      screenOptions={({ route: drawerRoute }) => ({
         headerShown: false,
-        tabBarStyle: { 
-          backgroundColor: '#120524',
-          borderTopWidth: 0,
-          height: 70, 
-          paddingBottom: 8, 
-          paddingTop: 0,
-        },
-        tabBarActiveTintColor: '#FFD700',
-        tabBarInactiveTintColor: '#94A3B8',
-        tabBarIcon: ({ size, focused }) => {
-          let iconName;
-          if (route.name === 'Inicio') {
-            iconName = focused ? 'home' : 'home-outline';
-          } else if (route.name === 'Productos') {
-            iconName = focused ? 'cube' : 'cube-outline';
-          } else if (route.name === 'Alertas') {
-            iconName = focused ? 'notifications' : 'notifications-outline'; 
-          } else if (route.name === 'Perfil') {
-            iconName = focused ? 'person' : 'person-outline';
-          }
-
-          const iconColor = focused ? '#FF6B00' : '#FF8C00';
-
-          return (
-            <View style={{ alignItems: 'center', justifyContent: 'center', width: '100%' }}>
-              <View style={{ 
-                height: 4, 
-                width: 48, 
-                backgroundColor: focused ? '#FFD700' : 'transparent', 
-                borderRadius: 2,
-                marginBottom: 6, 
-              }} />
-              <Ionicons name={iconName} size={size} color={iconColor} />
-            </View>
-          );
-        },
-        tabBarLabelStyle: {
-          fontSize: 11,
-          fontWeight: '700',
-          marginTop: 2,
+        drawerActiveTintColor: POS_THEME.yellow,
+        drawerActiveBackgroundColor: 'rgba(255, 149, 0, 0.16)',
+        drawerInactiveTintColor: POS_THEME.textSecondary,
+        drawerStyle: { backgroundColor: POS_THEME.bgPrimary, width: 260 },
+        drawerItemStyle: { marginVertical: 4, borderRadius: 12, paddingHorizontal: 4 },
+        drawerLabelStyle: { fontSize: 15, fontWeight: '700' },
+        drawerIcon: ({ focused, color, size }) => {
+          let iconName = 'ellipse-outline';
+          if (drawerRoute.name === 'POS') iconName = focused ? 'cash' : 'cash-outline';
+          else if (drawerRoute.name === 'Productos') iconName = focused ? 'cube' : 'cube-outline';
+          else if (drawerRoute.name === 'Inicio') iconName = focused ? 'home' : 'home-outline';
+          else if (drawerRoute.name === 'Alertas') iconName = focused ? 'warning' : 'warning-outline';
+          else if (drawerRoute.name === 'Perfil') iconName = focused ? 'person' : 'person-outline';
+          return <Ionicons name={iconName} size={size} color={color} />;
         },
       })}
     >
-      <Tab.Screen name="Inicio" component={DashboardScreen} />
-      <Tab.Screen name="Productos" component={CatalogScreen} />
-      <Tab.Screen name="Alertas" component={AlertsScreen} />
-      <Tab.Screen name="Perfil" component={ProfileScreen} />
-    </Tab.Navigator>
+      <Drawer.Screen
+        name="POS"
+        component={POSScreen}
+        initialParams={{ usuario: usuarioParam }}
+        options={{ title: 'Punto de Venta' }}
+      />
+      <Drawer.Screen name="Productos" component={CatalogScreen} />
+      <Drawer.Screen name="Inicio" component={DashboardScreen} />
+      <Drawer.Screen name="Alertas" component={AlertsScreen} />
+      <Drawer.Screen name="Perfil" component={ProfileScreen} />
+      <Drawer.Screen
+        name="ProductDetail"
+        component={ProductDetailScreen}
+        options={{ drawerItemStyle: { display: 'none' } }}
+      />
+      <Drawer.Screen
+        name="ProductForm"
+        component={ProductFormScreen}
+        options={{ drawerItemStyle: { display: 'none' } }}
+      />
+    </Drawer.Navigator>
   );
 }
 
 export default function App() {
+  const [usuario, setUsuario] = useState(null);
+
   return (
-    <NavigationContainer>
-      <Stack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
-        <Stack.Screen name="Login" component={LoginScreen} />
-        <Stack.Screen name="Register" component={RegisterScreen} />
-        <Stack.Screen name="Recovery" component={RecoveryScreen} />
-        <Stack.Screen name="Main" component={MainTabs} />
-        <Stack.Screen name="ProductDetail" component={ProductDetailScreen} />
-        <Stack.Screen name="ProductForm" component={ProductFormScreen} />
-        <Stack.Screen name="Movements" component={MovementsScreen} />
-        <Stack.Screen name="Users" component={UsersScreen} />
-        <Stack.Screen name="History" component={HistoryScreen} />
-        <Stack.Screen name="Notificaciones" component={NotificationsScreen} />
-      </Stack.Navigator>
-    </NavigationContainer>
+    <SafeAreaProvider>
+      <UserContext.Provider value={{ usuario, setUsuario }}>
+        <StoreProvider>
+          <NavigationContainer>
+            <Stack.Navigator initialRouteName="Login" screenOptions={{ headerShown: false }}>
+              <Stack.Screen name="Login" component={LoginScreen} />
+              <Stack.Screen name="Register" component={RegisterScreen} />
+              <Stack.Screen name="Recovery" component={RecoveryScreen} />
+              <Stack.Screen name="Main" component={MainDrawer} />
+            </Stack.Navigator>
+          </NavigationContainer>
+        </StoreProvider>
+      </UserContext.Provider>
+    </SafeAreaProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  drawerHeader: {
+    paddingVertical: 26,
+    paddingHorizontal: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: 'rgba(255, 149, 0, 0.2)',
+    marginBottom: 8,
+  },
+  drawerTitle: { fontSize: 18, fontWeight: '700', color: POS_THEME.textPrimary },
+  drawerSubtitle: { fontSize: 30, fontWeight: '900', color: POS_THEME.yellow, marginTop: -2 },
+  drawerTagline: { fontSize: 11.5, color: POS_THEME.textSecondary, marginTop: 4 },
+});

@@ -335,9 +335,7 @@ CREATE TABLE `usuarios` (
 --
 
 INSERT INTO `usuarios` (`id_usuario`, `nombre`, `correo`, `contraseña_hash`, `rol`, `activo`, `fecha_creacion`) VALUES
-(1, 'Admin24', 'admin@test.com', '123', 'administrador', 1, '2026-11-07 16:42:31'),
-(4, 'irvin', 'irvin24@gmail.com', '123', 'administrador', 1, '2026-12-07 20:17:11'),
-(6, 'H', 'H', 'NH', 'administrador', 1, '2026-12-08 23:07:24');
+(1, 'Saydi', 'saydi@papeleria.com', '123', 'administrador', 1, '2026-12-15 00:00:00');
 
 --
 -- Índices para tablas volcadas

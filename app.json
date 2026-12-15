@@ -1,24 +1,24 @@
 {
   "expo": {
     "name": "PapeleriaPiolin",
-    "slug": "PapeleriaPiolin",
+    "slug": "app-piolin",
     "version": "1.0.0",
-    "orientation": "portrait",
-    "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
-    "ios": {
-      "supportsTablet": true
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "bundler": "metro"
     },
-    "android": {
-      "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+    "experiments": {
+      "baseUrl": "./"
+    },
+    "extra": {
+      "eas": {
+        "projectId": "71035fdf-6659-4356-86a7-a89784f25d1b"
       }
     },
-    "web": {
-      "favicon": "./assets/favicon.png"
-    }
+    "owner": "piolin-inventario",
+    "plugins": [
+      "expo-font",
+      "expo-status-bar"
+    ]
   }
 }
