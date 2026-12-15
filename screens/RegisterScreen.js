@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Picker } from '@react-native-picker/picker';
 
-const API_URL = 'https://papeleria-piolin-production.up.railway.app';
+const API_URL = 'https://papeleria-piolin-production.up.railway.ap';
 
 export default function RegisterScreen({ navigation }) {
   const [regName, setRegName] = useState('');

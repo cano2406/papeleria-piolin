@@ -7,7 +7,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 
-const API_URL = 'https://papeleria-piolin-production.up.railway.app';
+const API_URL = 'https://papeleria-piolin.onrender.com';
 
 export default function MovementsScreen({ route, navigation }) {
   const params = route?.params || {};

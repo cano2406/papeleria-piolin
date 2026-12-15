@@ -219,7 +219,7 @@ export default function POSScreen({ navigation, route }) {
     } catch {
       showAlert(
         'Error de conexión',
-        'No se pudo conectar con https://papeleria-piolin-production.up.railway.app. Verifica que api.py esté corriendo.'
+        'No se pudo conectar con https://papeleria-piolin.onrender.com. Verifica que api.py esté corriendo.'
       );
     } finally {
       setProcessingSale(false);

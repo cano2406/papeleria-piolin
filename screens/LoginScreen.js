@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { UserContext } from '../App';
 
-const API_URL = 'https://papeleria-piolin-production.up.railway.app';
+const API_URL = 'https://papeleria-piolin.onrender.com';
 
 export default function LoginScreen({ navigation }) {
   const { setUsuario } = useContext(UserContext);

@@ -7,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect } from '@react-navigation/native';
 
-const API_URL = 'https://papeleria-piolin-production.up.railway.app';
+const API_URL = 'https://papeleria-piolin.onrender.com';
 
 function enriquecerNotificacion(item) {
   const tipo = (item.tipo || '').toLowerCase();

@@ -23,7 +23,7 @@ import { POS_THEME, formatCurrency } from '../constants/posTheme';
 import DecorativeRings from '../components/pos/DecorativeRings';
 import PosHeader from '../components/pos/PosHeader';
 
-const API_URL = 'https://papeleria-piolin-production.up.railway.app';
+const API_URL = 'https://papeleria-piolin.onrender.com';
 
 const webNoOutline =
   Platform.OS === 'web'

@@ -1,7 +1,15 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from 'react';
 import { Platform } from 'react-native';
 
-export const API_URL = 'https://papeleria-piolin-production.up.railway.app';
+// API pública desplegada en Render
+export const API_URL = 'https://papeleria-piolin.onrender.com';
 
 const STORAGE_KEY_SALES = 'piolin_pos_sales_v2';
 
@@ -20,22 +28,33 @@ export const CATEGORY_META = {
 };
 
 function parsePriceNumber(val) {
-  if (typeof val === 'number') return Number.isNaN(val) ? 0 : val;
-  const cleaned = String(val || '0').replace(/[^0-9.,-]/g, '').replace(',', '.');
+  if (typeof val === 'number') {
+    return Number.isNaN(val) ? 0 : val;
+  }
+
+  const cleaned = String(val || '0')
+    .replace(/[^0-9.,-]/g, '')
+    .replace(',', '.');
+
   const parsed = parseFloat(cleaned);
+
   return Number.isNaN(parsed) ? 0 : parsed;
 }
 
 function normalizeProduct(raw, categoryMap = {}) {
   const idCat = Number(raw.id_categoria || raw.categoria_id || 0);
+
   const catName =
-    typeof raw.categoria === 'string' && Number.isNaN(Number(raw.categoria))
+    typeof raw.categoria === 'string' &&
+    Number.isNaN(Number(raw.categoria))
       ? raw.categoria.trim()
       : categoryMap[idCat] || 'Otros';
+
   const meta = CATEGORY_META[idCat] || {
     icon: raw.icon || 'cube-outline',
     color: raw.color || '#FF9500',
   };
+
   const precioNum =
     raw.precio_num !== undefined
       ? Number(raw.precio_num)
@@ -61,12 +80,18 @@ function normalizeProduct(raw, categoryMap = {}) {
 }
 
 function readSalesStorage() {
-  if (Platform.OS !== 'web' || typeof window === 'undefined' || !window.localStorage) {
+  if (
+    Platform.OS !== 'web' ||
+    typeof window === 'undefined' ||
+    !window.localStorage
+  ) {
     return [];
   }
+
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY_SALES);
     const parsed = raw ? JSON.parse(raw) : [];
+
     return Array.isArray(parsed) ? parsed : [];
   } catch {
     return [];
@@ -74,13 +99,21 @@ function readSalesStorage() {
 }
 
 function writeSalesStorage(sales) {
-  if (Platform.OS !== 'web' || typeof window === 'undefined' || !window.localStorage) {
+  if (
+    Platform.OS !== 'web' ||
+    typeof window === 'undefined' ||
+    !window.localStorage
+  ) {
     return;
   }
+
   try {
-    window.localStorage.setItem(STORAGE_KEY_SALES, JSON.stringify(sales));
+    window.localStorage.setItem(
+      STORAGE_KEY_SALES,
+      JSON.stringify(sales)
+    );
   } catch {
-    // Ignore storage errors
+    // Ignorar errores de almacenamiento
   }
 }
 
@@ -101,7 +134,9 @@ export const StoreContext = createContext({
 export function StoreProvider({ children }) {
   const [products, setProducts] = useState([]);
   const [categories, setCategories] = useState(DEFAULT_CATEGORIES);
-  const [salesHistory, setSalesHistory] = useState(() => readSalesStorage());
+  const [salesHistory, setSalesHistory] = useState(() =>
+    readSalesStorage()
+  );
   const [loadingProducts, setLoadingProducts] = useState(true);
   const [productsError, setProductsError] = useState('');
 
@@ -120,8 +155,10 @@ export function StoreProvider({ children }) {
       ]);
 
       let catList = DEFAULT_CATEGORIES;
+
       if (resCats && resCats.ok) {
         const catsData = await resCats.json();
+
         if (Array.isArray(catsData) && catsData.length > 0) {
           catList = catsData;
           setCategories(catsData);
@@ -129,20 +166,25 @@ export function StoreProvider({ children }) {
       }
 
       const categoryMap = {};
+
       catList.forEach((c) => {
         categoryMap[Number(c.id_categoria)] = c.nombre;
       });
 
       const dataProds = await resProds.json();
+
       if (Array.isArray(dataProds)) {
-        setProducts(dataProds.map((p) => normalizeProduct(p, categoryMap)));
+        setProducts(
+          dataProds.map((p) => normalizeProduct(p, categoryMap))
+        );
       } else {
         setProducts([]);
       }
     } catch (error) {
       console.log('Error al cargar productos de MySQL:', error);
+
       setProductsError(
-        'No se pudo conectar con api.py en https://papeleria-piolin-production.up.railway.app. Verifica que el servidor Flask y MySQL estén corriendo.'
+        'No se pudo conectar con el servidor de Papelería Piolín. Verifica tu conexión a internet e inténtalo nuevamente.'
       );
     } finally {
       setLoadingProducts(false);
@@ -160,10 +202,13 @@ export function StoreProvider({ children }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+
       const data = await response.json();
+
       if (response.ok && data.success) {
         await refreshProducts();
       }
+
       return { ok: response.ok, ...data };
     },
     [refreshProducts]
@@ -176,10 +221,13 @@ export function StoreProvider({ children }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
+
       const data = await response.json();
+
       if (response.ok && data.success) {
         await refreshProducts();
       }
+
       return { ok: response.ok, ...data };
     },
     [refreshProducts]
@@ -190,10 +238,15 @@ export function StoreProvider({ children }) {
       const response = await fetch(`${API_URL}/productos/${id}`, {
         method: 'DELETE',
       });
+
       const data = await response.json();
+
       if (response.ok && data.success) {
-        setProducts((prev) => prev.filter((p) => String(p.id) !== String(id)));
+        setProducts((prev) =>
+          prev.filter((p) => String(p.id) !== String(id))
+        );
       }
+
       return { ok: response.ok, ...data };
     },
     []
@@ -212,17 +265,26 @@ export function StoreProvider({ children }) {
           motivo: 'Reabastecimiento desde Alertas',
         }),
       });
+
       const data = await response.json();
+
       if (response.ok && data.success) {
         await refreshProducts();
       }
+
       return { ok: response.ok, ...data };
     },
     [refreshProducts]
   );
 
   const recordSale = useCallback(
-    async ({ items, total, metodoPago, id_usuario = 1, cajero = 'Saydi' }) => {
+    async ({
+      items,
+      total,
+      metodoPago,
+      id_usuario = 1,
+      cajero = 'Saydi',
+    }) => {
       const response = await fetch(`${API_URL}/ventas`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -237,14 +299,20 @@ export function StoreProvider({ children }) {
           total,
         }),
       });
+
       const data = await response.json();
+
       if (!response.ok || !data.success) {
-        return { success: false, mensaje: data.mensaje || 'Error al registrar venta' };
+        return {
+          success: false,
+          mensaje: data.mensaje || 'Error al registrar venta',
+        };
       }
 
       await refreshProducts();
 
       const now = new Date();
+
       const sale = {
         folio: `PIO-${String(salesHistory.length + 1).padStart(4, '0')}`,
         fecha: now.toLocaleString('es-MX'),
@@ -260,6 +328,7 @@ export function StoreProvider({ children }) {
       };
 
       setSalesHistory((prev) => [sale, ...prev]);
+
       return { success: true, sale };
     },
     [refreshProducts, salesHistory.length]
