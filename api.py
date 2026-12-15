@@ -271,7 +271,10 @@ def login():
           AND activo = 1
     """
 
+    # CORRECCIÓN: se envía primero la consulta SQL
+    # y después los parámetros correspondientes.
     cursor.execute(
+        sql,
         (identificador, identificador, password)
     )
 
